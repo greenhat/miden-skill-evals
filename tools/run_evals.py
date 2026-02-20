@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -39,6 +40,19 @@ class Benchmark:
     private_oracle_dir: Path
     remove_paths: tuple[str, ...]
     score_command: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RepoDefaults:
+    """Repo-level defaults loaded from `evals.toml`."""
+
+    template: Path
+    benchmark: str
+    runs: int
+    agent_timeout_s: int
+    score_timeout_s: int
+    keep_workdirs: bool
+    runs_root: Path
 
 
 def _copytree(src: Path, dst: Path, *, ignore_names: Iterable[str]) -> None:
@@ -106,6 +120,31 @@ def _load_benchmark(name: str) -> Benchmark:
         private_oracle_dir=bench_dir / cfg["private_oracle_dir"],
         remove_paths=tuple(cfg.get("remove_paths", [])),
         score_command=tuple(cfg["score_command"]),
+    )
+
+
+def _load_repo_defaults(config_path: Path) -> RepoDefaults:
+    """Load repo defaults from `evals.toml`."""
+    raw = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    defaults = raw.get("defaults", {})
+    paths = raw.get("paths", {})
+
+    template = Path(defaults.get("template", "../project-template"))
+    if not template.is_absolute():
+        template = (REPO_ROOT / template).resolve()
+
+    runs_root = Path(paths.get("runs_root", ".tmp/runs"))
+    if not runs_root.is_absolute():
+        runs_root = (REPO_ROOT / runs_root).resolve()
+
+    return RepoDefaults(
+        template=template,
+        benchmark=str(defaults.get("benchmark", "counter_contract")),
+        runs=int(defaults.get("runs", 1)),
+        agent_timeout_s=int(defaults.get("agent_timeout_s", 20 * 60)),
+        score_timeout_s=int(defaults.get("score_timeout_s", 20 * 60)),
+        keep_workdirs=bool(defaults.get("keep_workdirs", False)),
+        runs_root=runs_root,
     )
 
 
@@ -228,43 +267,77 @@ def main(argv: list[str]) -> int:
     """CLI entrypoint for running one or more benchmark runs."""
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--config",
+        type=Path,
+        default=REPO_ROOT / "evals.toml",
+        help="Path to repo config (default: ./evals.toml)",
+    )
+    parser.add_argument(
         "--template",
         type=Path,
-        default=REPO_ROOT.parent / "project-template",
-        help="Path to the user project template (default: ../project-template)",
+        default=None,
+        help="Path to the user project template (default: from evals.toml)",
     )
-    parser.add_argument("--benchmark", required=True, help="Benchmark name under benchmarks/")
-    parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--benchmark", default=None, help="Benchmark name under benchmarks/")
+    parser.add_argument("--runs", type=int, default=None)
     parser.add_argument("--model", default=None, help="Codex model override")
-    parser.add_argument("--agent-timeout-s", type=int, default=20 * 60)
-    parser.add_argument("--score-timeout-s", type=int, default=20 * 60)
+    parser.add_argument("--agent-timeout-s", type=int, default=None)
+    parser.add_argument("--score-timeout-s", type=int, default=None)
     parser.add_argument(
         "--keep-workdirs",
-        action="store_true",
-        help="Keep temporary workdirs for debugging",
+        default=None,
+        action=argparse.BooleanOptionalAction,
+        help="Keep temporary workdirs for debugging (default: from evals.toml)",
     )
     parser.add_argument(
         "--runs-root",
         type=Path,
-        default=REPO_ROOT / ".tmp" / "runs",
-        help="Where to create temporary workspaces",
+        default=None,
+        help="Where to create temporary workspaces (default: from evals.toml)",
     )
     args = parser.parse_args(argv)
 
-    benchmark = _load_benchmark(args.benchmark)
+    if not args.config.exists():
+        raise SystemExit(f"Missing config file: {args.config}")
+    repo_defaults = _load_repo_defaults(args.config)
+
+    template_path = args.template or repo_defaults.template
+    benchmark_name = args.benchmark or repo_defaults.benchmark
+    runs = args.runs if args.runs is not None else repo_defaults.runs
+    agent_timeout_s = (
+        args.agent_timeout_s
+        if args.agent_timeout_s is not None
+        else repo_defaults.agent_timeout_s
+    )
+    score_timeout_s = (
+        args.score_timeout_s
+        if args.score_timeout_s is not None
+        else repo_defaults.score_timeout_s
+    )
+    keep_workdirs = (
+        args.keep_workdirs
+        if args.keep_workdirs is not None
+        else repo_defaults.keep_workdirs
+    )
+    runs_root = args.runs_root or repo_defaults.runs_root
+
+    if not template_path.exists():
+        raise SystemExit(f"Template path does not exist: {template_path}")
+
+    benchmark = _load_benchmark(benchmark_name)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     all_results: list[dict] = []
-    for _ in range(args.runs):
+    for _ in range(runs):
         all_results.append(
             run_one(
                 benchmark=benchmark,
-                template_path=args.template,
-                runs_root=args.runs_root,
+                template_path=template_path,
+                runs_root=runs_root,
                 model=args.model,
-                agent_timeout_s=args.agent_timeout_s,
-                score_timeout_s=args.score_timeout_s,
-                keep_workdirs=args.keep_workdirs,
+                agent_timeout_s=agent_timeout_s,
+                score_timeout_s=score_timeout_s,
+                keep_workdirs=keep_workdirs,
             )
         )
 

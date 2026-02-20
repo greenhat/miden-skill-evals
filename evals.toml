@@ -1,0 +1,12 @@
+# Default configuration for `tools/run_evals.py`.
+
+[defaults]
+template = "../project-template"
+benchmark = "counter_contract"
+runs = 1
+agent_timeout_s = 1200
+score_timeout_s = 1200
+keep_workdirs = false
+
+[paths]
+runs_root = ".tmp/runs"

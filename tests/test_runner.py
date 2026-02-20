@@ -11,6 +11,13 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(cfg["name"], "counter_contract")
         self.assertIn("score_command", cfg)
 
+    def test_repo_defaults_config_is_loadable(self) -> None:
+        from tools.run_evals import _load_repo_defaults
+
+        defaults = _load_repo_defaults(Path("evals.toml"))
+        self.assertEqual(defaults.benchmark, "counter_contract")
+        self.assertGreaterEqual(defaults.runs, 1)
+
     def test_overlay_and_remove_helpers_smoke(self) -> None:
         from tools.run_evals import _overlay_dir, _remove_paths
 

@@ -16,17 +16,19 @@ test suite.
 From this repo:
 
 ```bash
-python tools/run_evals.py --template ../project-template --benchmark counter_contract --runs 1
+make evals
 ```
 
 Results are written under `results/` (gitignored).
 
+Defaults live in `evals.toml` (e.g. template path, benchmark name, timeouts).
+
 ## Local checks
 
 ```bash
-cargo make test
-cargo make clippy
-cargo make format-rust
+make test
+make lint
+make fmt
 ```
 
 ## Benchmarks
