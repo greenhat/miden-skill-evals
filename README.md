@@ -23,6 +23,8 @@ Results are written under `results/` (gitignored).
 
 Defaults live in `evals.toml` (e.g. template path, benchmark name, timeouts).
 
+The agent and scoring workspaces are kept under `.tmp/runs/last/` for inspection.
+
 ## Local checks
 
 ```bash

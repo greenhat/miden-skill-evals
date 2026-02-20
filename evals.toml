@@ -6,7 +6,7 @@ benchmark = "counter_contract"
 runs = 1
 agent_timeout_s = 1200
 score_timeout_s = 1200
-keep_workdirs = false
+keep_workdirs = true
 
 [paths]
 runs_root = ".tmp/runs"

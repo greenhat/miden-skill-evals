@@ -242,6 +242,7 @@ def run_one(
         env=os.environ.copy(),
     )
 
+    passed = score_proc.returncode == 0
     result = {
         "benchmark": benchmark.name,
         "run_id": run_id,
@@ -252,13 +253,26 @@ def run_one(
             "exit_code": score_proc.returncode,
             "stdout": score_proc.stdout,
             "stderr": score_proc.stderr,
-            "passed": score_proc.returncode == 0,
+            "passed": passed,
         },
     }
 
-    if not keep_workdirs:
+    # Keep workdirs when requested, or when the run failed (to aid debugging).
+    keep_for_debug = keep_workdirs or (agent_result["exit_code"] != 0) or (not passed)
+    if not keep_for_debug:
         shutil.rmtree(work_root, ignore_errors=True)
         result["work_root"] = None
+    else:
+        # Convenience pointer to the last kept run.
+        last_link = runs_root / "last"
+        try:
+            if last_link.is_symlink() or last_link.exists():
+                last_link.unlink()
+            last_link.parent.mkdir(parents=True, exist_ok=True)
+            last_link.symlink_to(work_root)
+        except OSError:
+            # Best-effort: if symlinks aren't available, don't fail the run.
+            pass
 
     return result
 

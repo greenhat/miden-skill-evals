@@ -1,4 +1,4 @@
-.PHONY: evals test fmt lint
+.PHONY: evals test fmt lint clean
 
 # Runs the default eval suite configured in `evals.toml`.
 evals:
@@ -12,3 +12,6 @@ fmt:
 
 lint:
 	cargo clippy --all-targets --all-features -- -D warnings
+
+clean:
+	rm -rf .tmp results
