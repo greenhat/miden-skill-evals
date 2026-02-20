@@ -46,11 +46,38 @@ Benchmarks live under `benchmarks/`:
 
 ## Roadmap
 
-- Benchmark taxonomy: contract authoring, contract modification, bugfixing, test authoring, end-to-end apps.
-- More benchmarks: storage patterns, access control, multi-account interactions, cross-contract calls, failure paths.
-- Test-authoring evals: hidden reference implementation + stub/noop implementation + hand-crafted mutants; score via “kill rate”.
-- Workflow metrics: time-to-green, number of tool invocations, number of `cargo test` iterations, convergence vs timeout.
-- Reliability: run each benchmark N times; report pass@k and variance; add a private holdout benchmark set for gating changes.
-- Reporting: per-benchmark breakdown, regressions list, and links to kept workdirs and log files.
-- Multi-agent backends: add `claude` adapter alongside `codex`; unify invocation and event capture.
-- Optional quality signals: lightweight static checks (assert density, negative case presence) and LLM-as-judge (secondary only).
+- Skills integration (the main point)
+  - Define a repo-local skill format (e.g. `skills/<name>/SKILL.md` + optional `assets/`).
+  - Teach the runner how to “apply a skill” into `agent_ws/` (e.g. overlay an `AGENTS.md` or a `SKILL.md` bundle and include it in the agent prompt).
+  - Add A/B mode: run the same benchmark set against `skill@baseline` vs `skill@candidate`, and report deltas.
+  - Version skills explicitly (e.g. `skills/<name>/v1`, `v2`) so the eval can answer “is this update better?”.
+
+- Benchmark taxonomy and growth
+  - Add benchmark categories: contract authoring, contract modification, bugfixing, test authoring, end-to-end apps.
+  - Grow benchmark coverage: storage patterns, access control, multi-account interactions, cross-contract calls, failure paths.
+  - Add difficulty tiers and tag benchmarks so scores can be sliced by category/tier.
+
+- Oracles for correctness (post-hoc, deterministic)
+  - Contract-authoring: hidden oracle test suite per benchmark.
+  - Test-authoring: hidden reference implementation + stub/noop implementation + hand-crafted mutants; score via mutant “kill rate”.
+  - Add “spec compliance” checks that are hard to encode as tests (optional, secondary signals).
+
+- Workflow metrics (agentic convergence)
+  - Capture time-to-green, number of tool invocations, number of `cargo test` iterations, convergence vs timeout.
+  - Track cost proxies (tokens, steps) if available from the agent backend.
+
+- Reliability and gating
+  - Run each benchmark N times; report pass rate, pass@k, and variance/flakiness.
+  - Maintain a private holdout benchmark set used only for “ship/no-ship” gating.
+  - Add basic statistical comparison for skill deltas (paired comparisons across identical runs where possible).
+
+- Reporting and debugging UX
+  - Produce a summary report (markdown or JSON) with per-benchmark breakdown and regression lists.
+  - Keep and link to `agent_ws/` + `eval_ws/` and the captured log files for every failing run.
+
+- Multiple agent backends
+  - Add a `claude` adapter alongside `codex`; unify invocation, timeouts, and log capture.
+
+- Optional quality signals (secondary only)
+  - Lightweight static checks: assertion density, negative-case presence, suspicious patterns.
+  - LLM-as-judge: use only as a tie-breaker/diagnostic, never to override deterministic failures.
