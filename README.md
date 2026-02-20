@@ -47,10 +47,10 @@ Benchmarks live under `benchmarks/`:
 ## Roadmap
 
 - Skills integration (the main point)
-  - Define a repo-local skill format (e.g. `skills/<name>/SKILL.md` + optional `assets/`).
-  - Teach the runner how to “apply a skill” into `agent_ws/` (e.g. overlay an `AGENTS.md` or a `SKILL.md` bundle and include it in the agent prompt).
-  - Add A/B mode: run the same benchmark set against `skill@baseline` vs `skill@candidate`, and report deltas.
-  - Version skills explicitly (e.g. `skills/<name>/v1`, `v2`) so the eval can answer “is this update better?”.
+  - Treat skills as an external repo snapshot (this repo never authors skills).
+  - Add a runner option/config to point at a local checkout of the skills repo (or a git ref to fetch).
+  - Define a minimal interface for “applying a skill” from that repo into `agent_ws/` (e.g. overlay `AGENTS.md`/prompt fragments/files).
+  - Use Git workflow (branches/PRs) for skill versioning and comparisons; eval results should be comparable across commits by re-running the suite.
 
 - Benchmark taxonomy and growth
   - Add benchmark categories: contract authoring, contract modification, bugfixing, test authoring, end-to-end apps.
