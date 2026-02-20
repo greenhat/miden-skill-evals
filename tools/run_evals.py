@@ -55,6 +55,15 @@ class RepoDefaults:
     runs_root: Path
 
 
+def _write_text_file(path: Path, content: str | None) -> None:
+    """Write text to a file as UTF-8, preserving content as captured."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if content is None:
+        path.write_text("", encoding="utf-8")
+    else:
+        path.write_text(content, encoding="utf-8", errors="replace")
+
+
 def _copytree(src: Path, dst: Path, *, ignore_names: Iterable[str]) -> None:
     """Copy a directory tree while ignoring common build/generated directories."""
     ignore = shutil.ignore_patterns(*ignore_names)
@@ -200,7 +209,9 @@ def run_one(
     work_root = runs_root / benchmark.name / run_id
     agent_ws = work_root / "agent_ws"
     eval_ws = work_root / "eval_ws"
+    result_root = RESULTS_DIR / benchmark.name / run_id
     work_root.mkdir(parents=True, exist_ok=True)
+    result_root.mkdir(parents=True, exist_ok=True)
 
     # 1) Create agent workspace from template
     _copytree(
@@ -243,19 +254,43 @@ def run_one(
     )
 
     passed = score_proc.returncode == 0
+
+    # Persist large logs in separate text files so the JSON stays readable.
+    agent_stdout_path = result_root / "agent.stdout.txt"
+    agent_stderr_path = result_root / "agent.stderr.txt"
+    agent_last_message_path = result_root / "agent.last_message.txt"
+    score_stdout_path = result_root / "score.stdout.txt"
+    score_stderr_path = result_root / "score.stderr.txt"
+
+    _write_text_file(agent_stdout_path, agent_result.get("stdout"))
+    _write_text_file(agent_stderr_path, agent_result.get("stderr"))
+    _write_text_file(agent_last_message_path, agent_result.get("last_message"))
+    _write_text_file(score_stdout_path, score_proc.stdout)
+    _write_text_file(score_stderr_path, score_proc.stderr)
+
     result = {
         "benchmark": benchmark.name,
         "run_id": run_id,
         "work_root": str(work_root),
+        "result_root": str(result_root),
         "agent": agent_result,
         "score": {
             "cmd": list(benchmark.score_command),
             "exit_code": score_proc.returncode,
-            "stdout": score_proc.stdout,
-            "stderr": score_proc.stderr,
             "passed": passed,
         },
     }
+
+    # Replace huge inline fields with file references.
+    result["agent"] = {
+        "cmd": agent_result["cmd"],
+        "exit_code": agent_result["exit_code"],
+        "stdout_path": str(agent_stdout_path),
+        "stderr_path": str(agent_stderr_path),
+        "last_message_path": str(agent_last_message_path),
+    }
+    result["score"]["stdout_path"] = str(score_stdout_path)
+    result["score"]["stderr_path"] = str(score_stderr_path)
 
     # Keep workdirs when requested, or when the run failed (to aid debugging).
     keep_for_debug = keep_workdirs or (agent_result["exit_code"] != 0) or (not passed)

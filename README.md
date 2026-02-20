@@ -25,6 +25,9 @@ Defaults live in `evals.toml` (e.g. template path, benchmark name, timeouts).
 
 The agent and scoring workspaces are kept under `.tmp/runs/last/` for inspection.
 
+Large logs are written to text files under `results/<benchmark>/<run_id>/` and referenced from the
+JSON report by path.
+
 ## Local checks
 
 ```bash
