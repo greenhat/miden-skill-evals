@@ -1,0 +1,9 @@
+.tmp/
+results/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Rust build artifacts (repo-local)
+target/

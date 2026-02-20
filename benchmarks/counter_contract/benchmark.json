@@ -1,0 +1,15 @@
+{
+  "name": "counter_contract",
+  "spec_path": "SPEC.md",
+  "public_overrides_dir": "public_overrides",
+  "private_oracle_dir": "private_oracle",
+  "remove_paths": [
+    "integration/tests/counter_test.rs"
+  ],
+  "score_command": [
+    "cargo",
+    "test",
+    "-p",
+    "integration"
+  ]
+}

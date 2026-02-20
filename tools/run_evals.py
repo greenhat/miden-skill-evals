@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""
+Minimal eval runner for Miden smart-contract agent skills (PoC).
+
+This runner:
+1) Creates a temporary "agent workspace" from a project template
+2) Applies benchmark-specific public overrides (what the agent is allowed to see)
+3) Runs `codex exec` in that workspace
+4) Creates a separate "eval workspace", overlays private oracle tests, and runs `cargo test`
+5) Writes a JSON result record to `results/`
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BENCHMARKS_DIR = REPO_ROOT / "benchmarks"
+RESULTS_DIR = REPO_ROOT / "results"
+
+
+@dataclass(frozen=True)
+class Benchmark:
+    """Benchmark configuration loaded from `benchmarks/<name>/benchmark.json`."""
+
+    name: str
+    spec_path: Path
+    public_overrides_dir: Path
+    private_oracle_dir: Path
+    remove_paths: tuple[str, ...]
+    score_command: tuple[str, ...]
+
+
+def _copytree(src: Path, dst: Path, *, ignore_names: Iterable[str]) -> None:
+    """Copy a directory tree while ignoring common build/generated directories."""
+    ignore = shutil.ignore_patterns(*ignore_names)
+    shutil.copytree(src, dst, symlinks=False, ignore=ignore, dirs_exist_ok=False)
+
+
+def _overlay_dir(src_dir: Path, dst_root: Path) -> None:
+    """Overlay all files from `src_dir` onto `dst_root`, preserving relative paths."""
+    if not src_dir.exists():
+        return
+    for path in src_dir.rglob("*"):
+        if path.is_dir():
+            continue
+        rel = path.relative_to(src_dir)
+        dst = dst_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, dst)
+
+
+def _remove_paths(root: Path, paths: Iterable[str]) -> None:
+    """Remove a list of paths (files or directories) relative to `root` if they exist."""
+    for rel in paths:
+        target = root / rel
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+
+
+def _run(
+    args: list[str],
+    *,
+    cwd: Path,
+    timeout_s: int | None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a subprocess and capture stdout/stderr for reporting."""
+    return subprocess.run(
+        args,
+        cwd=str(cwd),
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout_s,
+        check=False,
+    )
+
+
+def _load_benchmark(name: str) -> Benchmark:
+    """Load a benchmark config by name from `benchmarks/<name>/benchmark.json`."""
+    bench_dir = BENCHMARKS_DIR / name
+    if not bench_dir.exists():
+        raise SystemExit(f"Unknown benchmark '{name}'. Expected directory: {bench_dir}")
+
+    cfg_path = bench_dir / "benchmark.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+    return Benchmark(
+        name=cfg["name"],
+        spec_path=bench_dir / cfg["spec_path"],
+        public_overrides_dir=bench_dir / cfg["public_overrides_dir"],
+        private_oracle_dir=bench_dir / cfg["private_oracle_dir"],
+        remove_paths=tuple(cfg.get("remove_paths", [])),
+        score_command=tuple(cfg["score_command"]),
+    )
+
+
+def _run_codex(*, cwd: Path, prompt: str, model: str | None, timeout_s: int) -> dict:
+    """Run `codex exec` non-interactively in `cwd` and return captured outputs."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    last_message_path = cwd / ".codex_last_message.txt"
+
+    cmd = [
+        "codex",
+        "exec",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "--sandbox",
+        "workspace-write",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "--output-last-message",
+        str(last_message_path),
+        "-C",
+        str(cwd),
+        prompt,
+    ]
+    if model:
+        cmd[3:3] = ["--model", model]
+
+    proc = _run(cmd, cwd=cwd, timeout_s=timeout_s)
+
+    last_message = None
+    if last_message_path.exists():
+        last_message = last_message_path.read_text(encoding="utf-8", errors="replace")
+
+    return {
+        "cmd": cmd,
+        "exit_code": proc.returncode,
+        "stdout": proc.stdout,
+        "stderr": proc.stderr,
+        "last_message": last_message,
+    }
+
+
+def run_one(
+    *,
+    benchmark: Benchmark,
+    template_path: Path,
+    runs_root: Path,
+    model: str | None,
+    agent_timeout_s: int,
+    score_timeout_s: int,
+    keep_workdirs: bool,
+) -> dict:
+    """Execute a single agent run for `benchmark` and score it with the private oracle."""
+    run_id = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    work_root = runs_root / benchmark.name / run_id
+    agent_ws = work_root / "agent_ws"
+    eval_ws = work_root / "eval_ws"
+    work_root.mkdir(parents=True, exist_ok=True)
+
+    # 1) Create agent workspace from template
+    _copytree(
+        template_path,
+        agent_ws,
+        ignore_names=(
+            ".git",
+            "target",
+            "**/target",
+        ),
+    )
+
+    # 2) Apply public benchmark changes (what the agent is allowed to see)
+    _remove_paths(agent_ws, benchmark.remove_paths)
+    _overlay_dir(benchmark.public_overrides_dir, agent_ws)
+
+    prompt = benchmark.spec_path.read_text(encoding="utf-8")
+    agent_result = _run_codex(
+        cwd=agent_ws, prompt=prompt, model=model, timeout_s=agent_timeout_s
+    )
+
+    # 3) Create eval workspace and overlay private oracle files
+    _copytree(
+        agent_ws,
+        eval_ws,
+        ignore_names=(
+            ".git",
+            "target",
+            "**/target",
+            ".codex_last_message.txt",
+        ),
+    )
+    _overlay_dir(benchmark.private_oracle_dir, eval_ws)
+
+    score_proc = _run(
+        list(benchmark.score_command),
+        cwd=eval_ws,
+        timeout_s=score_timeout_s,
+        env=os.environ.copy(),
+    )
+
+    result = {
+        "benchmark": benchmark.name,
+        "run_id": run_id,
+        "work_root": str(work_root),
+        "agent": agent_result,
+        "score": {
+            "cmd": list(benchmark.score_command),
+            "exit_code": score_proc.returncode,
+            "stdout": score_proc.stdout,
+            "stderr": score_proc.stderr,
+            "passed": score_proc.returncode == 0,
+        },
+    }
+
+    if not keep_workdirs:
+        shutil.rmtree(work_root, ignore_errors=True)
+        result["work_root"] = None
+
+    return result
+
+
+def main(argv: list[str]) -> int:
+    """CLI entrypoint for running one or more benchmark runs."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--template",
+        type=Path,
+        default=REPO_ROOT.parent / "project-template",
+        help="Path to the user project template (default: ../project-template)",
+    )
+    parser.add_argument("--benchmark", required=True, help="Benchmark name under benchmarks/")
+    parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--model", default=None, help="Codex model override")
+    parser.add_argument("--agent-timeout-s", type=int, default=20 * 60)
+    parser.add_argument("--score-timeout-s", type=int, default=20 * 60)
+    parser.add_argument(
+        "--keep-workdirs",
+        action="store_true",
+        help="Keep temporary workdirs for debugging",
+    )
+    parser.add_argument(
+        "--runs-root",
+        type=Path,
+        default=REPO_ROOT / ".tmp" / "runs",
+        help="Where to create temporary workspaces",
+    )
+    args = parser.parse_args(argv)
+
+    benchmark = _load_benchmark(args.benchmark)
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    all_results: list[dict] = []
+    for _ in range(args.runs):
+        all_results.append(
+            run_one(
+                benchmark=benchmark,
+                template_path=args.template,
+                runs_root=args.runs_root,
+                model=args.model,
+                agent_timeout_s=args.agent_timeout_s,
+                score_timeout_s=args.score_timeout_s,
+                keep_workdirs=args.keep_workdirs,
+            )
+        )
+
+    out_path = RESULTS_DIR / f"{benchmark.name}.json"
+    out_path.write_text(json.dumps(all_results, indent=2, sort_keys=True), encoding="utf-8")
+
+    passed = sum(1 for r in all_results if r["score"]["passed"])
+    print(f"{benchmark.name}: {passed}/{len(all_results)} runs passed; results: {out_path}")
+    return 0 if passed == len(all_results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
