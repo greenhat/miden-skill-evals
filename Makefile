@@ -1,4 +1,4 @@
-.PHONY: evals test fmt lint clean
+.PHONY: evals test clean
 
 # Runs the default eval suite configured in `evals.toml`.
 evals:
@@ -6,12 +6,6 @@ evals:
 
 test:
 	python3 -m unittest discover -s tests -p 'test_*.py' -q
-
-fmt:
-	cargo fmt --all
-
-lint:
-	cargo clippy --all-targets --all-features -- -D warnings
 
 clean:
 	rm -rf .tmp results

@@ -32,8 +32,6 @@ JSON report by path.
 
 ```bash
 make test
-make lint
-make fmt
 ```
 
 ## Benchmarks

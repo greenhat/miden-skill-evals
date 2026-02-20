@@ -6,7 +6,6 @@ This repo is a minimal eval-harness prototype for agentic Miden smart-contract w
 
 - Run default evals: `make evals`
 - Run harness tests: `make test`
-- Lint/format (Rust helper crate only): `make lint`, `make fmt`
 - Clean local outputs: `make clean`
 
 ## Layout
