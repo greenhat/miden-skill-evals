@@ -20,6 +20,7 @@ This repo is a minimal eval-harness prototype for agentic Miden smart-contract w
   - Workspaces are kept at `.tmp/runs/last/` (symlink to the latest kept run).
   - Reports are written to `results/`.
   - Large logs are stored as text files under `results/<benchmark>/<run_id>/` and referenced by path from the JSON report.
+  - Streaming to console is controlled by `evals.toml` (`defaults.stream`) or `tools/run_evals.py --stream/--no-stream`.
 
 ## Benchmark authoring tips
 

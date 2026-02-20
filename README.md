@@ -28,6 +28,9 @@ The agent and scoring workspaces are kept under `.tmp/runs/last/` for inspection
 Large logs are written to text files under `results/<benchmark>/<run_id>/` and referenced from the
 JSON report by path.
 
+By default, `make evals` streams agent and scoring output to the console (configurable via
+`evals.toml`).
+
 ## Local checks
 
 ```bash

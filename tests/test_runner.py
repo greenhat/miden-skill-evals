@@ -18,6 +18,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(defaults.benchmark, "counter_contract")
         self.assertGreaterEqual(defaults.runs, 1)
         self.assertIsInstance(defaults.keep_workdirs, bool)
+        self.assertIsInstance(defaults.stream, bool)
 
     def test_overlay_and_remove_helpers_smoke(self) -> None:
         from tools.run_evals import _overlay_dir, _remove_paths
