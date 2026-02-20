@@ -17,6 +17,7 @@ This repo is a minimal eval-harness prototype for agentic Miden smart-contract w
   - `public_overrides/` overlays into `agent_ws/` (what the agent can see).
   - `private_oracle/` overlays into `eval_ws/` for scoring.
 - Outputs:
+  - In-progress workspace is symlinked at `.tmp/runs/current/`.
   - Workspaces are kept at `.tmp/runs/last/` (symlink to the latest kept run).
   - Reports are written to `results/`.
   - Large logs are stored as text files under `results/<benchmark>/<run_id>/` and referenced by path from the JSON report.

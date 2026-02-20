@@ -301,6 +301,16 @@ def run_one(
     work_root.mkdir(parents=True, exist_ok=True)
     result_root.mkdir(parents=True, exist_ok=True)
 
+    # Convenience pointer for inspecting an in-progress run.
+    current_link = runs_root / "current"
+    try:
+        if current_link.is_symlink() or current_link.exists():
+            current_link.unlink()
+        current_link.parent.mkdir(parents=True, exist_ok=True)
+        current_link.symlink_to(work_root)
+    except OSError:
+        pass
+
     # 1) Create agent workspace from template
     _copytree(
         template_path,
@@ -414,6 +424,12 @@ def run_one(
         except OSError:
             # Best-effort: if symlinks aren't available, don't fail the run.
             pass
+
+    try:
+        if current_link.is_symlink() or current_link.exists():
+            current_link.unlink()
+    except OSError:
+        pass
 
     return result
 

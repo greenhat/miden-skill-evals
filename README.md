@@ -23,7 +23,8 @@ Results are written under `results/` (gitignored).
 
 Defaults live in `evals.toml` (e.g. template path, benchmark name, timeouts).
 
-The agent and scoring workspaces are kept under `.tmp/runs/last/` for inspection.
+The agent and scoring workspaces are kept under `.tmp/runs/last/` for inspection. While an eval is
+running, the in-progress workspace is symlinked at `.tmp/runs/current/`.
 
 Large logs are written to text files under `results/<benchmark>/<run_id>/` and referenced from the
 JSON report by path.
